@@ -214,6 +214,37 @@ class WebFlow(unittest.TestCase):
             self.send(amplitude=.5)
         self.assertEqual(len(self.client.get("/api/alerts").json["alerts"]), 2)
 
+    def test_cycle_accepts_historical_start_and_enforces_capture_boundary(self):
+        self.register("BG02", "Demonstração")
+        response = self.client.post("/api/hives/BG02/cycles", json={
+            "name": "Histórico", "started_at": "2020-11-01T00:00:00-03:00"})
+        self.assertEqual(response.status_code, 201, response.json)
+        cid = response.json["cycle"]["id"]
+        started = "2020-11-01T03:00:00+00:00"
+        self.assertEqual(response.json["cycle"]["started_at"], started)
+        self.assertEqual(self.client.get("/api/cycles/" + cid).json["cycle"]["started_at"], started)
+        accepted, _ = self.send(hid="BG02", cid=cid, at="2020-11-01T00:00:00-03:00")
+        self.assertEqual(accepted.status_code, 201, accepted.json)
+        rejected, _ = self.send(hid="BG02", cid=cid, at="2020-10-31T23:59:59-03:00")
+        self.assertEqual(rejected.status_code, 409, rejected.json)
+        self.assertEqual(self.client.get("/api/recordings?cycle_id=" + cid).json["total"], 1)
+
+    def test_cycle_start_rejects_invalid_dates_and_defaults_to_now(self):
+        self.register("BG02", "Outra")
+        future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+        for started in ("invalid", "2020-11-01T00:00:00", "", None, 42, future):
+            with self.subTest(started_at=started):
+                response = self.client.post("/api/hives/BG02/cycles", json={
+                    "name": "Inválido", "started_at": started})
+                self.assertEqual(response.status_code, 400, response.json)
+                self.assertEqual(self.client.get("/api/hives/BG02/cycles").json["cycles"], [])
+        before = datetime.now(timezone.utc)
+        response = self.client.post("/api/hives/BG02/cycles", json={"name": "Agora"})
+        after = datetime.now(timezone.utc)
+        self.assertEqual(response.status_code, 201, response.json)
+        self.assertLessEqual(before, datetime.fromisoformat(response.json["cycle"]["started_at"]))
+        self.assertLessEqual(datetime.fromisoformat(response.json["cycle"]["started_at"]), after)
+
     def test_other_hive_cannot_receive_cycle_audio(self):
         self.register("BG02", "Outra")
         response, _ = self.send(hid="BG02")

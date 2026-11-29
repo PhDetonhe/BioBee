@@ -553,6 +553,7 @@ def create_app(store=None):
         if request.method == "POST":
             data = body()
             name = text_value(data, "name")
+            started = timestamp(data.get("started_at", now_iso()))
             samples = number(data, "calibration_samples", 6, 3, 60, True)
             threshold = number(data, "threshold", 45, 5, 100)
             consecutive = number(data, "consecutive_samples", 2, 1, 20, True)
@@ -565,7 +566,7 @@ def create_app(store=None):
                 cid = str(uuid.uuid4())
                 store.sql(con, """INSERT INTO bg_cycles
                     (id,hive_id,name,started_at,calibration_samples,threshold,consecutive_samples)
-                    VALUES (?,?,?,?,?,?,?)""", (cid, hive_id, name, now_iso(), samples, threshold, consecutive))
+                    VALUES (?,?,?,?,?,?,?)""", (cid, hive_id, name, started, samples, threshold, consecutive))
                 row = store.cycle(con, cid)
             return jsonify(cycle=cycle_json(row)), 201
         with store.transaction() as con:
