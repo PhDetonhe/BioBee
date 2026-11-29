@@ -181,6 +181,17 @@ $("dialog").addEventListener("submit",async e=>{
   const form=e.target,data=Object.fromEntries(new FormData(form)),submit=form.querySelector('[type="submit"]');
   submit.disabled=true;
   try{
+    if(form.dataset.kind==="audio-upload"){
+      const upload=form.audioUpload,captured=new Date(data.captured_at);
+      if(!Number.isFinite(captured.getTime()))throw Error("Informe uma data e um horário válidos.");
+      if(captured.getTime()>Date.now())throw Error("O horário não pode estar no futuro.");
+      if(captured<new Date(upload.started_at))throw Error("A data da coleta precisa ser igual ou posterior ao início do ciclo.");
+      if(state.pending)throw Error("Reenvie a coleta pendente antes de iniciar outra.");
+      $("dialog").close();
+      try{await queueAudio(upload.file,{hive:upload.hive,cycle:upload.cycle,captured:captured.toISOString()});toast("Coleta armazenada.");}
+      catch(error){toast(error.message);}
+      return;
+    }
     if(form.dataset.kind==="hive-delete"){
       if(data.confirm_id!==data.hive_id)throw Error("Digite o identificador exato da colmeia.");
       const hiveId=data.hive_id;
@@ -301,12 +312,12 @@ async function queueAudio(blob,context){
 }
 $("retry-audio").onclick=()=>sendPending().catch(error=>toast(error.message));
 $("discard-audio").onclick=()=>{state.pending=null;pendingVisible();$("capture-status").textContent="Pendência descartada. Você pode enviar outra coleta.";};
-$("audio-file").onchange=async e=>{
+$("audio-file").onchange=e=>{
   const file=e.target.files[0],cycle=currentCycle();
+  e.target.value="";
   if(!file||!cycle||cycle.ended_at)return;
-  try{await queueAudio(file,{hive:state.hive,cycle:cycle.id,captured:new Date().toISOString()});toast("Coleta armazenada.");}
-  catch(error){toast(error.message);}
-  finally{e.target.value="";}
+  showDialog("Data e horário do WAV",'<p class="muted">Informe a data e o horário da coleta que aparecerão no histórico. Use o horário local deste dispositivo.</p><label>Data e hora da coleta<input type="datetime-local" step="1" name="captured_at" value="'+localInput()+'" required></label>',"audio-upload","Enviar WAV");
+  $("dialog-content").querySelector("form").audioUpload={file,hive:state.hive,cycle:cycle.id,started_at:cycle.started_at};
 };
 function stopMic(){
   state.mic=false;clearTimeout(state.timer);
