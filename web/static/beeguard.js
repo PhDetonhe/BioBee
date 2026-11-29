@@ -104,7 +104,13 @@ function renderTable(data){
   state.total=data.total;
   $("recording-summary").textContent=currentCycle() ? data.total+" coletas neste ciclo; áudios originais preservados." : "Selecione um ciclo para consultar os áudios.";
   const sourceNames={manual:"Painel/USB",esp32:"ESP32",unknown:"Origem não registrada"};
-  $("recording-rows").innerHTML=data.recordings.length ? data.recordings.map(r=>'<tr><td>'+esc(date(r.captured_at))+'</td><td>'+r.features.rms.toFixed(5)+'</td><td>'+Math.round(r.features.dominant_frequency_hz)+' Hz</td><td>'+(r.comparison.score==null?"-":r.comparison.score.toFixed(1)+"%")+'</td><td><span class="badge '+(r.status==="changed"?"warning":r.status==="quality_review"?"error":"")+'">'+esc(statusNames[r.status] || r.status)+'</span></td><td><span class="badge">'+esc(sourceNames[r.source] || sourceNames.unknown)+'</span></td><td><button class="button small" data-listen="'+r.id+'">Ouvir</button> <a href="'+esc(r.spectrogram_url)+'" target="_blank" rel="noopener">Espectrograma</a></td></tr>').join("") : '<tr><td colspan="7" class="empty">Nenhuma coleta neste ciclo. Inicie a captura ou envie um WAV.</td></tr>';
+  const rows=$("recording-rows"),context=JSON.stringify([state.hive,state.cycle,state.offset]);
+  // Replacing these rows removes the player and interrupts playback, including paused audio.
+  const keepPlayer=rows.playbackContext===context&&[...rows.querySelectorAll("audio")].some(audio=>!audio.ended&&!audio.error);
+  if(!keepPlayer){
+    rows.innerHTML=data.recordings.length ? data.recordings.map(r=>'<tr><td>'+esc(date(r.captured_at))+'</td><td>'+r.features.rms.toFixed(5)+'</td><td>'+Math.round(r.features.dominant_frequency_hz)+' Hz</td><td>'+(r.comparison.score==null?"-":r.comparison.score.toFixed(1)+"%")+'</td><td><span class="badge '+(r.status==="changed"?"warning":r.status==="quality_review"?"error":"")+'">'+esc(statusNames[r.status] || r.status)+'</span></td><td><span class="badge">'+esc(sourceNames[r.source] || sourceNames.unknown)+'</span></td><td><button class="button small" data-listen="'+r.id+'">Ouvir</button> <a href="'+esc(r.spectrogram_url)+'" target="_blank" rel="noopener">Espectrograma</a></td></tr>').join("") : '<tr><td colspan="7" class="empty">Nenhuma coleta neste ciclo. Inicie a captura ou envie um WAV.</td></tr>';
+    rows.playbackContext=context;
+  }
   $("page-info").textContent="Página "+(Math.floor(state.offset/20)+1)+" de "+Math.max(1,Math.ceil(data.total/20));
   $("prev-page").disabled=state.offset===0;
   $("next-page").disabled=state.offset+20>=data.total;
