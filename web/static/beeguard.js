@@ -174,7 +174,7 @@ function showDialog(title,content,kind,submitLabel="Salvar"){
 function localInput(value=new Date()){const d=new Date(value);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,19);}
 $("new-hive").onclick=()=>showDialog("Cadastrar colmeia",'<label>Nome da colmeia<input name="name" maxlength="120" placeholder="Ex.: Jataí do jardim" required></label><div class="form-grid"><label>Código único<input name="id" maxlength="64" pattern="[A-Za-z0-9_-]+" placeholder="Ex.: BG01" required></label><label>Espécie<input name="species" maxlength="120" placeholder="Ex.: Jataí"></label></div><label>Localização<input name="location" maxlength="160" placeholder="Ex.: Horta da escola"></label><label>Observações<textarea name="notes" maxlength="2000"></textarea></label>',"hive");
 $("edit-hive").onclick=()=>{const hive=state.hives.find(h=>h.id===state.hive);if(!hive)return;showDialog("Editar colmeia",'<label>Nome<input name="name" maxlength="120" value="'+esc(hive.name)+'" required></label><div class="form-grid"><label>Espécie<input name="species" maxlength="120" value="'+esc(hive.species)+'"></label><label>Localização<input name="location" maxlength="160" value="'+esc(hive.location)+'"></label></div><label>Observações<textarea name="notes" maxlength="2000">'+esc(hive.notes)+'</textarea></label>',"hive-edit");};
-$("new-cycle").onclick=()=>showDialog("Iniciar ciclo",'<p class="muted">A referência é formada com os primeiros áudios válidos. Escolha um período que você tenha observado e mantenha a posição e o ganho do microfone.</p><label>Nome do ciclo<input name="name" maxlength="120" placeholder="Ex.: Observação de novembro" required></label><label>Data e hora de início do ciclo<input type="datetime-local" step="1" name="started_at" value="'+localInput()+'" required></label><p class="muted">Use o horário local deste dispositivo. As coletas precisam ter data igual ou posterior ao início do ciclo.</p><div class="form-grid"><label>Áudios para formar referência<input type="number" name="calibration_samples" min="3" max="60" value="6" required></label><label>Limite de alteração (%)<input type="number" name="threshold" min="5" max="100" value="45" required></label></div><label>Coletas alteradas consecutivas para alertar<input type="number" name="consecutive_samples" min="1" max="20" value="2" required></label>',"cycle");
+$("new-cycle").onclick=()=>showDialog("Iniciar ciclo",'<p class="muted">A referência é formada com os primeiros áudios válidos. Escolha um período que você tenha observado e mantenha a posição e o ganho do microfone.</p><label>Nome do ciclo<input name="name" maxlength="120" placeholder="Ex.: Observação de novembro" required></label><div class="form-grid"><label>Áudios para formar referência<input type="number" name="calibration_samples" min="3" max="60" value="6" required></label><label>Limite de alteração (%)<input type="number" name="threshold" min="5" max="100" value="45" required></label></div><label>Coletas alteradas consecutivas para alertar<input type="number" name="consecutive_samples" min="1" max="20" value="2" required></label>',"cycle");
 $("new-inspection").onclick=()=>{const c=currentCycle();showDialog("Registrar inspeção",'<p class="muted">Registre o que foi observado na colmeia. Esta informação rotula os áudios próximos no CSV e não é um diagnóstico produzido pelo sistema.</p><label>Condição observada<select name="label"><option value="uncertain">Condição não confirmada</option><option value="healthy">Saudável</option><option value="sick">Doente</option></select></label><label>Quem realizou a inspeção<input name="observer" maxlength="100" required></label><label>Data e hora da observação<input type="datetime-local" step="1" name="observed_at" value="'+localInput(c.ended_at || new Date())+'" required></label><label>O que foi observado?<textarea name="notes" maxlength="2000" required></textarea></label>',"inspection");};
 $("end-cycle").onclick=()=>showDialog("Encerrar ciclo",'<p>Os áudios e comparações serão preservados. Pare a captura antes de encerrar este ciclo.</p>',"end");
 $("dialog").addEventListener("click",e=>{if(e.target.closest("[data-close]"))$("dialog").close();});
@@ -187,17 +187,6 @@ $("dialog").addEventListener("submit",async e=>{
   const form=e.target,data=Object.fromEntries(new FormData(form)),submit=form.querySelector('[type="submit"]');
   submit.disabled=true;
   try{
-    if(form.dataset.kind==="audio-upload"){
-      const upload=form.audioUpload,captured=new Date(data.captured_at);
-      if(!Number.isFinite(captured.getTime()))throw Error("Informe uma data e um horário válidos.");
-      if(captured.getTime()>Date.now())throw Error("O horário não pode estar no futuro.");
-      if(captured<new Date(upload.started_at))throw Error("A data da coleta precisa ser igual ou posterior ao início do ciclo.");
-      if(state.pending)throw Error("Reenvie a coleta pendente antes de iniciar outra.");
-      $("dialog").close();
-      try{await queueAudio(upload.file,{hive:upload.hive,cycle:upload.cycle,captured:captured.toISOString()});toast("Coleta armazenada.");}
-      catch(error){toast(error.message);}
-      return;
-    }
     if(form.dataset.kind==="hive-delete"){
       if(data.confirm_id!==data.hive_id)throw Error("Digite o identificador exato da colmeia.");
       const hiveId=data.hive_id;
@@ -212,7 +201,7 @@ $("dialog").addEventListener("submit",async e=>{
     }
     if(form.dataset.kind==="hive"){await post("/api/hives",data);state.hive=data.id;state.cycle=null;}
     if(form.dataset.kind==="hive-edit"){await patch("/api/hives/"+encodeURIComponent(state.hive),data);}
-    if(form.dataset.kind==="cycle"){data.started_at=new Date(data.started_at).toISOString();for(const key of ["calibration_samples","threshold","consecutive_samples"])data[key]=Number(data[key]);const result=await post("/api/hives/"+encodeURIComponent(state.hive)+"/cycles",data);state.cycle=result.cycle.id;state.offset=0;}
+    if(form.dataset.kind==="cycle"){for(const key of ["calibration_samples","threshold","consecutive_samples"])data[key]=Number(data[key]);const result=await post("/api/hives/"+encodeURIComponent(state.hive)+"/cycles",data);state.cycle=result.cycle.id;state.offset=0;}
     if(form.dataset.kind==="inspection"){data.cycle_id=state.cycle;data.observed_at=new Date(data.observed_at).toISOString();await post("/api/inspections",data);}
     if(form.dataset.kind==="end"){stopMic();await post("/api/cycles/"+state.cycle+"/end");}
     $("dialog").close();toast("Registro salvo.");await refresh();
@@ -318,12 +307,12 @@ async function queueAudio(blob,context){
 }
 $("retry-audio").onclick=()=>sendPending().catch(error=>toast(error.message));
 $("discard-audio").onclick=()=>{state.pending=null;pendingVisible();$("capture-status").textContent="Pendência descartada. Você pode enviar outra coleta.";};
-$("audio-file").onchange=e=>{
+$("audio-file").onchange=async e=>{
   const file=e.target.files[0],cycle=currentCycle();
-  e.target.value="";
   if(!file||!cycle||cycle.ended_at)return;
-  showDialog("Data e horário do WAV",'<p class="muted">Informe a data e o horário da coleta que aparecerão no histórico. Use o horário local deste dispositivo.</p><label>Data e hora da coleta<input type="datetime-local" step="1" name="captured_at" value="'+localInput()+'" required></label>',"audio-upload","Enviar WAV");
-  $("dialog-content").querySelector("form").audioUpload={file,hive:state.hive,cycle:cycle.id,started_at:cycle.started_at};
+  try{await queueAudio(file,{hive:state.hive,cycle:cycle.id,captured:new Date().toISOString()});toast("Coleta armazenada.");}
+  catch(error){toast(error.message);}
+  finally{e.target.value="";}
 };
 function stopMic(){
   state.mic=false;clearTimeout(state.timer);
